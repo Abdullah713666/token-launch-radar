@@ -6,16 +6,16 @@
 
 A pre-token radar: it reads a sealed DefiLlama snapshot, finds the protocols that record no token and are not a wrapped, staked, bridged or exchange product of one that trades, and ranks them by what their token would be worth if it launched on today's record. Every row carries a farm plan priced on the cheapest of the protocol's main chains, with fees, hours, the payoff per $1,000 and the ticket size at which farming it pays.
 
-**The value model** (`lib/model.ts`): a Theil–Sen line of log market cap on log TVL over the 92 protocols whose own token trades, times a category multiple (shrunk by peer count), times 7-day TVL momentum, times a factor for how long the protocol has run with no token. The range shown is the same value at the category's 25th and 75th percentile.
+**The model** (`dashboard/core.js`): one file that both `main.ts` and the page run, so the page recomputes the whole board from the snapshot and shows whether it matches `board.json`.
+- *Implied value = value if launched × token odds.*
+- *Value if launched*: a Theil–Sen line of log market cap on log TVL over the 92 protocols whose own token trades, plus a category offset shrunk by peer count. 7-day growth and no-token age were tested as extra terms and did not improve held-out error, so they are not in this part.
+- *Token odds*: a logistic regression on 442 protocols (244 with a token) over TVL, no-token age, 7-day growth and the category's launch rate (counted without the protocol itself). Five-fold AUC 0.748, Brier 0.200 against 0.248 for the base rate.
+- Every term is added in a fixed order and kept only if both held-out measures improve (value: leave-one-out median miss and two-fold RMSE; odds: five-fold AUC and Brier). A placebo term, another protocol's 7-day growth, runs the same test in both parts and is rejected.
+- Held-out value miss is ×3.48 against ×4.65 for the naive rule (TVL × the peers' median ratio). Rank ranges come from 200 seeded bootstrap refits.
 
 **The farm plans** (`lib/plans.ts`): per-category playbooks (curated vaults, lending, DEX, RWA, basis, CDP, chains and more), per-chain fee and bridge costs, a 90-day hold, and a farm / marginal / needs-size verdict.
 
-**The evidence** (`lib/evidence.ts`), all deterministic and shown on the page:
-- *Leave-one-out*: each priced peer is held out, the curve refitted, its market cap predicted. Typical miss ×3.5 against ×4.6 for the naive rule (TVL × the peers' median ratio); 45% land within 3×. The curve's gain is in level, not order: its rank correlation (0.29) is close to TVL alone (0.34), and the page says so.
-- *Launch odds*: a logistic regression on 442 protocols (244 with a token) over log TVL, months tracked, chain count, 7-day change and the category's launch rate (counted without the protocol itself). Five-fold AUC 0.74. Shown beside the value, never priced into it.
-- *Rank ranges*: 200 bootstrap resamples of the peers (seeded), each refitting the curve and re-ranking the board; each row shows its 5th to 95th percentile rank.
-
-**The dashboard** (`dashboard/`): a static page with no network and no framework: sortable board, filters by category, chain, TVL, verdict, watchlist and momentum, a detail drawer per protocol with the value built step by step and its nearest priced peers, plus tabs for the protocols that already trade and the ones set aside.
+**The dashboard** (`dashboard/`): a static page with no network and no framework: sortable board, filters by category, chain, TVL, verdict, watchlist and momentum, the browser's own recomputation checked against `board.json`, every term's held-out test, a ledger of all 758 protocols, and a worked example per protocol: the value built step by step, its place on the size curve, its nearest priced peers with what the model said for each before seeing its cap, and a costed farm plan table (when, what, cost, time, transactions).
 
 Implied values are this board's own claim from the snapshot's figures, not a forecast that a token will launch.
 

@@ -4,7 +4,8 @@
 // own claim, never a promise: if the token launched at its implied value and gave 10% of supply to users
 // pro rata to TVL, a $1,000 position held through the snapshot is worth 0.10 * implied * 1,000 / TVL.
 
-import type { Protocol } from './model.ts';
+/** The snapshot fields a plan reads. */
+export interface Protocol { slug: string; name: string; category: string | null; chains: string[]; tvl_usd: number }
 
 export const TICKET_USD = 1000;
 export const USER_SHARE = 0.1;
@@ -119,6 +120,9 @@ export interface Plan {
   per_hour_usd: number;
   breakeven_ticket_usd: number;
   verdict: 'farm' | 'marginal' | 'skip';
+  exit_tvl_usd: number;
+  /** The plan as a costed table: when, what, dollars, minutes and transactions for each step. */
+  table: { when: string; what: string; cost_usd: number; minutes: number; tx: number }[];
   steps: string[];
 }
 
@@ -134,7 +138,7 @@ export function planFor(p: Protocol, implied: number): Plan {
   const holdCost = r.tx * 2 * months + r.tx * pb.txs; // two upkeep transactions a month, then the exit
   const total = setupCost + holdCost;
   const setupMin = r.minutes + pb.minutes;
-  const totalMin = setupMin + 10 * months + 10;
+  const totalMin = setupMin + 10 * months + 10 + 10; // upkeep, the exit, and the 10-minute check before you start
   const payoff = (USER_SHARE * implied * TICKET_USD) / p.tvl_usd;
   // The payoff scales with the ticket and the fees barely do, so the ticket at which the payoff covers the
   // fees plus your hours at $25 is the size this protocol is worth farming with.
@@ -157,7 +161,17 @@ export function planFor(p: Protocol, implied: number): Plan {
     verdictLine,
     `Check first: DefiLlama records no token for ${p.name}, which is not proof it has none. Confirm on its own site and channels that no token trades and that a points or rewards page exists before you deposit.`,
   ];
+  const table: Plan['table'] = [
+    { when: 'Before', what: `Confirm on ${p.name}'s own site that no token trades and that a points or rewards page exists; DefiLlama recording no token is not proof.`, cost_usd: 0, minutes: 10, tx: 0 },
+    { when: 'Day 1', what: `Move ${usd(TICKET_USD)} of USDC to ${r.chain}${r.bridge > 0 ? ' (bridge or CEX withdrawal)' : ''}.`, cost_usd: round2(r.bridge), minutes: r.minutes, tx: 1 },
+    { when: 'Day 1', what: `${fill(pb.act).replace(/^./, (c) => c.toUpperCase())}.`, cost_usd: round2(r.tx * pb.txs), minutes: pb.minutes, tx: pb.txs },
+    { when: `Monthly ×${months}`, what: `${fill(pb.keep).replace(/^./, (c) => c.toUpperCase())}.`, cost_usd: round2(r.tx * 2 * months), minutes: 10 * months, tx: 2 * months },
+    { when: 'Any day', what: `Exit trigger: withdraw if TVL falls below ${usd(p.tvl_usd * 0.7)} (30% down), if 7-day flows stay negative three weeks running, or once a token or points snapshot is announced. Main risk: ${pb.risk}.`, cost_usd: 0, minutes: 0, tx: 0 },
+    { when: `Day ${HOLD_DAYS}`, what: 'Withdraw and move the funds back; keep the transaction hashes as proof of activity.', cost_usd: round2(r.tx * pb.txs), minutes: 10, tx: pb.txs },
+  ];
   return {
+    exit_tvl_usd: Math.round(p.tvl_usd * 0.7),
+    table,
     chain: r.chain,
     kind: pb.kind,
     setup_cost_usd: round2(setupCost),

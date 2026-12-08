@@ -1,30 +1,29 @@
 // Token launch radar (make.fun token-radar-01). Node 22, standard library only.
 //
-// Reads the sealed DefiLlama snapshot, values every protocol that records no token with the peer model in
-// lib/model.ts, prices a farm plan for each with lib/plans.ts, and writes:
+// The model lives in dashboard/core.js, which this program and the dashboard both run: the page recomputes
+// every value from the snapshot and checks it against board.json. This file only reads the snapshot, runs
+// the core, prices a farm plan per row (lib/plans.ts), checks the board against the gate, and writes:
 //   /output/board.json   the ranked board (the gate reads it)
-//   /output/data.js      the same board plus the model's working, for the dashboard
+//   /output/data.js      the snapshot itself plus board.json's figures and the plans, for the dashboard
 //   /output/dashboard/   the static page, copied from this repository
-//   /output/screenshots/ the three screenshots, copied from this repository
+//   /output/screenshots/ the screenshots, copied from this repository
 //   /output/dossier.json what the judge reads, written last with vendor/makefun-board.ts
 //
 // Locally: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fitPeers, hasToken, parseSnapshot, pricedPeers, round, setAsideReason, valueOf } from './lib/model.ts';
-import type { Protocol, Snapshot } from './lib/model.ts';
-import { gatherEvidence } from './lib/evidence.ts';
 import { HOLD_DAYS, TICKET_USD, USER_SHARE, planFor } from './lib/plans.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+const core = createRequire(import.meta.url)('./dashboard/core.js');
 
 function arg(name: string, fallback: string): string {
   const at = process.argv.indexOf(`--${name}`);
-  if (at >= 0 && at + 1 < process.argv.length) return process.argv[at + 1]!;
-  return fallback;
+  return at >= 0 && at + 1 < process.argv.length ? process.argv[at + 1]! : fallback;
 }
 
 const inputArg = arg('input', '/input');
@@ -34,48 +33,23 @@ if (!existsSync(inputFile)) {
   process.exit(2);
 }
 const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-const snap: Snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
+const snap = JSON.parse(readFileSync(inputFile, 'utf8'));
+if (!Array.isArray(snap.protocols) || !Array.isArray(snap.watchlist)) {
+  process.stderr.write('radar: the snapshot needs protocols and watchlist arrays\n');
+  process.exit(2);
+}
 
-// --- the board ------------------------------------------------------------------------------------
-const watch = new Set(snap.watchlist);
-const fit = fitPeers(snap.protocols);
-const peers = pricedPeers(snap.protocols);
-
-/** On the board: every protocol recording no token that is not a product of one that trades, and the whole watchlist. */
-const candidates = snap.protocols.filter((p) => !hasToken(p) && (watch.has(p.slug) || setAsideReason(p) === null));
-const setAside = snap.protocols.filter((p) => !hasToken(p) && !watch.has(p.slug) && setAsideReason(p) !== null);
-
-const scored = candidates
-  .map((p) => ({ p, v: valueOf(p, fit, snap.as_of, peers) }))
-  .sort((x, y) => y.v.implied_usd - x.v.implied_usd || (x.p.slug < y.p.slug ? -1 : 1));
-
-const evidence = gatherEvidence(snap.protocols, peers, scored.map((s) => s.p), snap.as_of);
-
-const rows = scored.map(({ p, v }, i) => {
-  const plan = planFor(p, v.implied_usd);
-  return {
-    rank: i + 1,
-    slug: p.slug,
-    name: p.name,
-    implied_value_usd: v.implied_usd,
-    farm_steps: plan.steps,
-    status: 'pre-token',
-    watchlist: watch.has(p.slug),
-    category: p.category,
-    chains: p.chains,
-    tvl_usd: p.tvl_usd,
-    change_7d: p.change_7d,
-    listed_at: p.listed_at,
-    launch_odds: evidence.odds.by_slug[p.slug]!,
-    rank_range: evidence.ranks.by_slug[p.slug]!,
-    value: v,
-    plan: { ...plan, steps: undefined },
-  };
+// --- the model, then a plan per row ---------------------------------------------------------------------
+const R = core.run(snap);
+type Row = { rank: number; slug: string; name: string; implied_value_usd: number; [k: string]: unknown };
+const rows = (R.rows as Row[]).map((r) => {
+  const { steps, ...plan } = planFor(r as never, r.implied_value_usd);
+  return { rank: r.rank, slug: r.slug, name: r.name, implied_value_usd: r.implied_value_usd, farm_steps: steps, status: 'pre-token', ...r, plan };
 });
 
-// --- check the board against the gate before writing it ---------------------------------------------
+// --- check the board against the gate before writing it ----------------------------------------------------
 function gateIssue(): string | null {
-  const known = new Set(snap.protocols.map((p) => p.slug));
+  const known = new Set(snap.protocols.map((p: { slug: string }) => p.slug));
   if (rows.length < 100 || rows.length > 4000) return `${rows.length} rows`;
   const seen = new Set<string>();
   for (const [i, r] of rows.entries()) {
@@ -97,35 +71,13 @@ if (issue !== null) {
   process.exit(1);
 }
 
-// --- the dashboard's data ---------------------------------------------------------------------------
-const trading = peers
-  .map((p: Protocol) => ({ slug: p.slug, name: p.name, symbol: p.symbol, category: p.category, chains: p.chains.length, tvl_usd: p.tvl_usd, mcap_usd: p.mcap_usd, change_7d: p.change_7d, ratio: round(p.mcap_usd! / p.tvl_usd, 3) }))
-  .sort((x, y) => y.mcap_usd! - x.mcap_usd!);
-
-const radar = {
-  as_of: snap.as_of,
-  source: snap.source,
-  floor_usd: snap.floor_usd,
-  counts: { protocols: snap.protocols.length, watchlist: snap.watchlist.length, board: rows.length, trading: snap.protocols.filter(hasToken).length, peers: peers.length, set_aside: setAside.length },
-  model: {
-    a: round(fit.a, 4),
-    b: round(fit.b, 4),
-    mad: round(fit.global_mad, 4),
-    categories: Object.fromEntries(Object.entries(fit.categories).map(([k, c]) => [k, { n: c.n, mult: round(10 ** c.shrunk, 3) }])),
-    ticket_usd: TICKET_USD,
-    user_share: USER_SHARE,
-    hold_days: HOLD_DAYS,
-  },
-  evidence: { loo: evidence.loo, odds: { ...evidence.odds, by_slug: undefined }, ranks: { resamples: evidence.ranks.resamples } },
-  rows: rows.map((r) => ({ ...r, plan: { ...r.plan }, farm_steps: r.farm_steps })),
-  trading,
-  set_aside: setAside.map((p) => ({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: setAsideReason(p) })).sort((x, y) => y.tvl_usd - x.tvl_usd),
-};
-
+// --- write -------------------------------------------------------------------------------------------------
 mkdirSync(out, { recursive: true });
-const boardRows = rows.map(({ plan, ...r }) => ({ ...r, plan }));
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ as_of: snap.as_of, model: 'peer-curve v1', rows: boardRows })}\n`);
-writeFileSync(join(out, 'data.js'), `window.RADAR = ${JSON.stringify(radar)};\n`);
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ as_of: snap.as_of, model: 'size curve × token odds v2', rows })}\n`);
+// The page gets the raw snapshot (it reruns the model on it) and, separately, what this run wrote to
+// board.json, so it can show whether the two agree.
+const written = rows.map((r) => ({ slug: r.slug, rank: r.rank, implied_value_usd: r.implied_value_usd, plan: r.plan }));
+writeFileSync(join(out, 'data.js'), `window.SNAPSHOT = ${JSON.stringify(snap)};\nwindow.BOARD = ${JSON.stringify({ as_of: snap.as_of, ticket_usd: TICKET_USD, user_share: USER_SHARE, hold_days: HOLD_DAYS, rows: written })};\n`);
 
 function copyFiles(from: string, to: string): string[] {
   if (!existsSync(from)) return [];
@@ -146,4 +98,4 @@ if (shots.length < 3) {
 }
 
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: 65_536, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
-process.stdout.write(`radar: ${rows.length} board rows (${snap.watchlist.length} watchlist), ${peers.length} priced peers, ${setAside.length} set aside; slope ${fit.b.toFixed(3)}; LOO x${evidence.loo.median_x} (naive x${evidence.loo.base_median_x}), rho ${evidence.loo.spearman}; odds AUC ${evidence.odds.auc}\n`);
+process.stdout.write(`radar: ${rows.length} rows (${R.ledger.ranked_watchlist} watchlist) of ${R.protocols}; value miss x${R.value.miss} (naive x${R.value.naive.miss}), value terms [${R.value.terms.map((t: { id: string }) => t.id).join(', ')}]; odds AUC ${R.odds.auc}, Brier ${R.odds.brier} (base ${R.odds.base_brier}), odds terms [${R.odds.kept.join(', ')}]\n`);
