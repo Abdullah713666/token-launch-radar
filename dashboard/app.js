@@ -29,7 +29,10 @@
     r.breakeven = r.plan.breakeven_ticket_usd;
     r.verdict = r.plan.verdict;
     r.band = r.value.high_usd / r.value.low_usd;
+    r.spread = r.rank_range[1] - r.rank_range[0];
   }
+  const E = R.evidence;
+  const odds = (x) => `<span class="odds"><i style="width:${Math.round(x * 100)}%"></i></span>${Math.round(x * 100)}%`;
 
   // ---- the core sample scale: log10 dollars across every row's base, range and value ----
   const L = Math.log10;
@@ -70,9 +73,35 @@
     ['Time', 'Years of TVL with no token prove the base.', '× 0.80 → 1.10'],
     ['Payoff', `Your share of ${M.user_share * 100}% of supply, per $1k held ${M.hold_days} days.`, ''],
     ['Verdict', `<span class="v farm">Farm</span> clears $25/h. <span class="v marginal">Marginal</span> covers fees. <span class="v skip">Needs size</span> needs more capital.`, ''],
+    ['Launch odds', 'How much it looks like the protocols that already launched. Shown, never priced in.', `logistic · AUC ${E.odds.auc.toFixed(2)}`],
+    ['Rank range', `Its rank across ${E.ranks.resamples} resampled peer sets, 5th to 95th percentile.`, ''],
   ];
   $('#rulelist').innerHTML = rules.map(([t, d, f], i) => `<li><span class="rn">${i + 1}</span><div><b>${t}</b><p>${d}</p>${f ? `<code>${f}</code>` : ''}</div></li>`).join('') +
     `<li class="key"><span></span><div><b>Reading a bar</b><p><i class="k ink"></i>base <i class="k gain"></i>lift <i class="k loss"></i>cut <i class="k pin"></i>value <i class="k shade"></i>peer range</p></div></li>`;
+
+  // ---- the proof: the peer curve drawn, and the three tests of it ----
+  function proof() {
+    const W = 300, H = 112, P = 6;
+    const xs = R.trading.map((t) => L(t.tvl_usd)), ys = R.trading.map((t) => L(t.mcap_usd));
+    const x0 = Math.floor(Math.min(...xs, ...R.rows.map((r) => L(r.tvl_usd)))), x1 = Math.ceil(Math.max(...xs));
+    const y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
+    const sx = (v) => P + ((v - x0) / (x1 - x0)) * (W - 2 * P), sy = (v) => H - 14 - ((v - y0) / (y1 - y0)) * (H - 22);
+    let g = '';
+    for (let t = x0; t <= x1; t++) g += `<line class="grid" x1="${sx(t)}" x2="${sx(t)}" y1="2" y2="${H - 14}"/><text x="${sx(t)}" y="${H - 2}" text-anchor="middle">${(t >= 12 ? '$' + 10 ** (t - 12) + 'T' : usd(10 ** t).replace('.00', '').replace('.0', ''))}</text>`;
+    g += R.rows.map((r) => `<line class="rug" x1="${sx(L(r.tvl_usd)).toFixed(1)}" x2="${sx(L(r.tvl_usd)).toFixed(1)}" y1="${H - 19}" y2="${H - 14}"/>`).join('');
+    g += R.trading.map((t, i) => `<circle cx="${sx(xs[i]).toFixed(1)}" cy="${sy(ys[i]).toFixed(1)}" r="2.6"/>`).join('');
+    const ya = (x) => M.a + M.b * x;
+    g += `<line class="fit" x1="${sx(x0)}" y1="${sy(ya(x0))}" x2="${sx(x1)}" y2="${sy(ya(x1))}"/>`;
+    const L1 = E.loo;
+    const card = (n, big, small, note) => `<div class="stat"><span class="rr">${n}</span><b>${big}</b><span>${small}</span><em>${note}</em></div>`;
+    $('#proof').innerHTML = `
+      <figure class="scatter"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Priced peers: market cap against TVL, with the fitted curve">${g}</svg>
+        <figcaption><i class="k dot"></i>${R.counts.peers} priced peers <i class="k fitk"></i>curve <i class="k rugk"></i>board TVLs</figcaption></figure>
+      ${card(2, '×' + L1.median_x.toFixed(1), 'typical miss, held out', `naive rule: ×${L1.base_median_x.toFixed(1)}`)}
+      ${card(2, Math.round(L1.within_3x * 100) + '%', 'priced within 3×', `rank corr. ${L1.spearman.toFixed(2)}, TVL alone ${L1.base_spearman.toFixed(2)}`)}
+      ${card(8, E.odds.auc.toFixed(2), 'launch-odds AUC', `${E.odds.folds}-fold, ${E.odds.n} protocols, ${E.odds.launched} launched`)}
+      ${card(9, R.rows.filter((r) => r.rank_range[1] <= 50).length, 'sure top-50 picks', `top 50 in 95% of ${E.ranks.resamples} resamples`)}`;
+  }
 
   // ---- filters ----
   const cats = [...new Set(R.rows.map((r) => r.category || 'Uncategorised'))].sort();
@@ -142,6 +171,7 @@
     });
     $('#tbl tbody').innerHTML = rows.map((r) => `<tr data-slug="${esc(r.slug)}">
         <td class="num rank">${r.rank}</td>
+        <td class="num rng">${r.rank_range[0]}–${r.rank_range[1]}</td>
         <td class="name">${r.watchlist ? '<span class="wdot" title="On the watchlist"></span>' : '<span class="wgap"></span>'}<span class="clip" title="${esc(r.name)}">${esc(r.name)}</span></td>
         <td class="cat"><span class="clip" title="${esc(r.category || 'Uncategorised')}">${esc(r.category || 'Uncategorised')}</span></td>
         <td class="num">${usd(r.tvl_usd)}</td>
@@ -151,6 +181,7 @@
         <td>${core(r)}</td>
         <td class="num">${usd(r.payoff)}</td>
         <td><span class="v ${r.verdict}">${VERDICT[r.verdict]}</span></td>
+        <td class="num">${odds(r.launch_odds)}</td>
       </tr>`).join('');
   }
 
@@ -181,6 +212,8 @@
         <div><span>Tracked, no token</span><b>${age(v.months_untokened)}</b></div>
         <div><span>Implied value</span><b>${usd(r.implied_value_usd)}</b></div>
       </div>
+      <p class="trust"><span><span class="rr">9</span> Rank ${r.rank_range[0]}–${r.rank_range[1]} in 90% of resamples${r.spread <= 10 ? ': pinned down' : r.spread >= 60 ? ': decided by a few peers' : ''}</span>
+        <span><span class="rr">8</span> Launch odds <b>${Math.round(r.launch_odds * 100)}%</b>${r.launch_odds >= 0.6 ? ': looks like protocols that launched' : r.launch_odds < 0.3 ? ': unlike protocols that launched' : ''}</span></p>
       <h3><span class="rn">2</span>The value, rule by rule</h3>
       <table class="sum"><tbody>
         <tr><td><span class="rr">2</span>Peer curve at ${usd(r.tvl_usd)}: 10^(${M.a} + ${M.b} × ${L(r.tvl_usd).toFixed(2)})</td><td>${usd(v.base_usd)}</td></tr>
@@ -229,7 +262,7 @@
   $('#tbl thead').addEventListener('click', (e) => {
     const k = e.target.closest('th')?.dataset.k;
     if (!k) return;
-    if (state.sort === k) state.asc = !state.asc; else { state.sort = k; state.asc = ['rank', 'name', 'category', 'verdict'].includes(k); }
+    if (state.sort === k) state.asc = !state.asc; else { state.sort = k; state.asc = ['rank', 'spread', 'name', 'category', 'verdict'].includes(k); }
     renderBoard(); writeHash();
   });
   $('#tbl tbody').addEventListener('click', (e) => { const tr = e.target.closest('tr'); if (tr) openDetail(tr.dataset.slug); });
@@ -237,6 +270,7 @@
   $('#scrim').addEventListener('click', closeDetail);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
 
+  proof();
   readHash();
   renderBoard();
   renderAppendices();

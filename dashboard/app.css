@@ -66,10 +66,10 @@ body { margin: 0; background: var(--paper); }
 .btn:active { transform: translate(2px, 2px); box-shadow: none; }
 .count { margin: 0 0 0 auto; font-size: 12px; color: var(--ink-2); }
 
-.tablewrap { background: var(--card); border: 1.5px solid var(--ink); border-radius: 6px; overflow: auto; max-height: calc(100vh - 92px); box-shadow: 4px 4px 0 var(--rule); }
+.tablewrap { background: var(--card); border: 1.5px solid var(--ink); border-radius: 6px; overflow: auto; max-height: calc(100vh - 236px); box-shadow: 4px 4px 0 var(--rule); }
 .tablewrap.short { max-height: 420px; margin-top: 8px; }
 table { border-collapse: collapse; width: 100%; }
-th, td { padding: 8px 7px; border-bottom: 1px solid #ebe8df; white-space: nowrap; }
+th, td { padding: 8px 5px; border-bottom: 1px solid #ebe8df; white-space: nowrap; }
 th { position: sticky; top: 0; z-index: 1; background: var(--wash); text-align: left; font: 700 11.5px/1.2 var(--head); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--ink); }
 #tbl th { cursor: pointer; user-select: none; }
 #tbl th.sorted { background: var(--mustard-soft); }
@@ -83,15 +83,41 @@ td.rank { font: 700 14px/1 var(--head); color: #9aa3b5 !important; }
 td.name { font-weight: 600; color: var(--ink) !important; }
 td.cat { color: #7b8499 !important; }
 .clip { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
-td.name .clip { max-width: 150px; }
-td.cat .clip { max-width: 120px; }
+td.name .clip { max-width: 132px; }
+td.cat .clip { max-width: 92px; }
 td.val { font: 700 15.5px/1 var(--head); color: var(--ink) !important; }
 .up { color: var(--teal); }
 .dn { color: var(--red); }
 .wl { display: inline-block; margin-left: 6px; font: 700 9.5px/1 var(--head); letter-spacing: 0.6px; padding: 2px 4px; border: 1.5px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
 
+td.rng { font-size: 11.5px; color: #9aa3b5 !important; }
+.odds { display: inline-block; width: 22px; height: 5px; margin-right: 6px; background: #ebe8df; vertical-align: 2px; }
+.odds i { display: block; height: 100%; background: var(--ink); }
+
+/* the proof strip: the curve and its tests, between the setup and the board */
+.proof { display: grid; grid-template-columns: 330px repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.scatter { margin: 0; }
+.scatter svg { display: block; width: 100%; height: 112px; }
+.scatter circle { fill: var(--ink); fill-opacity: 0.55; }
+.scatter .fit { stroke: var(--mustard); stroke-width: 2.5; }
+.scatter .grid { stroke: #ebe8df; }
+.scatter .rug { stroke: var(--teal); stroke-width: 1.2; }
+.scatter text { font: 9.5px var(--body); fill: #7b8499; }
+.scatter figcaption { font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.k.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: 0.6; }
+.k.fitk { width: 14px; height: 3px; background: var(--mustard); margin-left: 6px; }
+.k.rugk { width: 2px; height: 9px; background: var(--teal); margin-left: 6px; }
+.stat { position: relative; background: var(--card); border: 1.5px solid var(--ink); border-radius: 6px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 3px; box-shadow: 3px 3px 0 var(--rule); }
+.stat .rr { position: absolute; top: 10px; right: 10px; }
+.stat b { font: 700 30px/1 var(--head); font-variant-numeric: tabular-nums; }
+.stat > span:not(.rr) { font: 700 11px/1.2 var(--head); text-transform: uppercase; letter-spacing: 0.5px; }
+.stat em { font-style: normal; font-size: 11.5px; color: var(--ink-2); margin-top: auto; padding-top: 6px; }
+.trust { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.trust .rr { margin: 0 4px 0 0; }
+.trust b { color: var(--ink); }
+
 /* the core sample: a log-scale bar of the peer-curve base, then each multiplier as a layer */
-.core { position: relative; width: 140px; height: 16px; }
+.core { position: relative; width: 112px; height: 16px; }
 .core .shadow { position: absolute; top: 9px; height: 7px; background: repeating-linear-gradient(135deg, #cfcab9 0 2px, transparent 2px 5px); border-radius: 1px; }
 .core .seg { position: absolute; top: 2px; height: 9px; }
 .core .base { background: var(--ink); border-radius: 2px 0 0 2px; }

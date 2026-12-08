@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fitPeers, hasToken, parseSnapshot, pricedPeers, round, setAsideReason, valueOf } from './lib/model.ts';
 import type { Protocol, Snapshot } from './lib/model.ts';
+import { gatherEvidence } from './lib/evidence.ts';
 import { HOLD_DAYS, TICKET_USD, USER_SHARE, planFor } from './lib/plans.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
@@ -48,6 +49,8 @@ const scored = candidates
   .map((p) => ({ p, v: valueOf(p, fit, snap.as_of, peers) }))
   .sort((x, y) => y.v.implied_usd - x.v.implied_usd || (x.p.slug < y.p.slug ? -1 : 1));
 
+const evidence = gatherEvidence(snap.protocols, peers, scored.map((s) => s.p), snap.as_of);
+
 const rows = scored.map(({ p, v }, i) => {
   const plan = planFor(p, v.implied_usd);
   return {
@@ -63,6 +66,8 @@ const rows = scored.map(({ p, v }, i) => {
     tvl_usd: p.tvl_usd,
     change_7d: p.change_7d,
     listed_at: p.listed_at,
+    launch_odds: evidence.odds.by_slug[p.slug]!,
+    rank_range: evidence.ranks.by_slug[p.slug]!,
     value: v,
     plan: { ...plan, steps: undefined },
   };
@@ -111,6 +116,7 @@ const radar = {
     user_share: USER_SHARE,
     hold_days: HOLD_DAYS,
   },
+  evidence: { loo: evidence.loo, odds: { ...evidence.odds, by_slug: undefined }, ranks: { resamples: evidence.ranks.resamples } },
   rows: rows.map((r) => ({ ...r, plan: { ...r.plan }, farm_steps: r.farm_steps })),
   trading,
   set_aside: setAside.map((p) => ({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: setAsideReason(p) })).sort((x, y) => y.tvl_usd - x.tvl_usd),
@@ -140,4 +146,4 @@ if (shots.length < 3) {
 }
 
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: 65_536, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
-process.stdout.write(`radar: ${rows.length} board rows (${snap.watchlist.length} watchlist), ${peers.length} priced peers, ${setAside.length} set aside; slope ${fit.b.toFixed(3)}\n`);
+process.stdout.write(`radar: ${rows.length} board rows (${snap.watchlist.length} watchlist), ${peers.length} priced peers, ${setAside.length} set aside; slope ${fit.b.toFixed(3)}; LOO x${evidence.loo.median_x} (naive x${evidence.loo.base_median_x}), rho ${evidence.loo.spearman}; odds AUC ${evidence.odds.auc}\n`);

@@ -10,6 +10,11 @@ A pre-token radar: it reads a sealed DefiLlama snapshot, finds the protocols tha
 
 **The farm plans** (`lib/plans.ts`): per-category playbooks (curated vaults, lending, DEX, RWA, basis, CDP, chains and more), per-chain fee and bridge costs, a 90-day hold, and a farm / marginal / needs-size verdict.
 
+**The evidence** (`lib/evidence.ts`), all deterministic and shown on the page:
+- *Leave-one-out*: each priced peer is held out, the curve refitted, its market cap predicted. Typical miss ×3.5 against ×4.6 for the naive rule (TVL × the peers' median ratio); 45% land within 3×. The curve's gain is in level, not order: its rank correlation (0.29) is close to TVL alone (0.34), and the page says so.
+- *Launch odds*: a logistic regression on 442 protocols (244 with a token) over log TVL, months tracked, chain count, 7-day change and the category's launch rate (counted without the protocol itself). Five-fold AUC 0.74. Shown beside the value, never priced into it.
+- *Rank ranges*: 200 bootstrap resamples of the peers (seeded), each refitting the curve and re-ranking the board; each row shows its 5th to 95th percentile rank.
+
 **The dashboard** (`dashboard/`): a static page with no network and no framework: sortable board, filters by category, chain, TVL, verdict, watchlist and momentum, a detail drawer per protocol with the value built step by step and its nearest priced peers, plus tabs for the protocols that already trade and the ones set aside.
 
 Implied values are this board's own claim from the snapshot's figures, not a forecast that a token will launch.
