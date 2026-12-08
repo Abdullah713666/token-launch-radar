@@ -18,7 +18,7 @@
     if (a >= 10) return '$' + Math.round(x);
     return '$' + x.toFixed(2);
   }
-  const pct = (x) => (x == null ? '–' : `<span class="${x >= 0 ? 'up' : 'dn'}">${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}%</span>`);
+  const pct = (x) => (x == null ? '–' : Math.abs(x) < 0.05 ? '0.0%' : `<span class="${x > 0 ? 'up' : 'dn'}">${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}%</span>`);
   const age = (m) => (m == null ? '?' : m >= 12 ? (m / 12).toFixed(1) + ' y' : Math.round(m) + ' mo');
   const mult = (x) => `<span class="${x > 1.0005 ? 'up' : x < 0.9995 ? 'dn' : ''}">× ${x.toFixed(3)}</span>`;
   const VERDICT = { farm: 'Farm', marginal: 'Marginal', skip: 'Needs size' };
@@ -61,16 +61,18 @@
   // ---- the rules ----
   const covered = R.rows.filter((r) => r.watchlist).length;
   $('#edition').textContent = `DefiLlama snapshot of ${R.as_of} · ${R.counts.protocols} protocols read`;
+  // Each rule: a title, one plain sentence, and at most one formula set apart in mustard.
   const rules = [
-    ['The board', `${R.counts.board} protocols recording no token, ranked by implied value; all ${covered} of ${R.counts.watchlist} watchlist names on it. Tokens that trade: Appendix A. ${R.counts.set_aside} wrapped, staked or exchange products: Appendix B.`],
-    ['Peer curve', `Theil–Sen line through the ${R.counts.peers} protocols whose own token trades: <code>log mcap = ${M.a} + ${M.b} × log TVL</code>. Slope under 1: $1B is not worth ten $100M protocols. In the bars: ink is this base, the mustard pin the value, the hatched shadow the peer range.`],
-    ['Category', `The category's median distance from the line, shrunk by n / (n + 4), and none under 3 peers. Teal adds, hatched red takes away.`],
-    ['Momentum', `× exp(7-day TVL change / 100), the change clamped to ±30%. Money arriving beats money leaving.`],
-    ['Time', `× 0.8 + 0.1 × log2(1 + months untokened / 6), from 0.80 new to 1.10 at 3.5 years: TVL held long with no token is a proven base.`],
-    ['Payoff', `A $${M.ticket_usd.toLocaleString('en-US')} ticket, ${M.user_share * 100}% of the implied value to users pro rata to TVL, held ${M.hold_days} days on the cheapest of the protocol's main chains.`],
-    ['Verdict', `<span class="v farm">Farm</span> pays $25/h after fees at $1k. <span class="v marginal">Marginal</span> covers fees, not your time. <span class="v skip">Needs size</span> pays only from the "pays from" ticket.`],
+    ['The board', `<em>${R.counts.board}</em> pre-token protocols, ranked by value. Watchlist <em>${covered}/${R.counts.watchlist}</em> covered, marked <span class="wdot"></span>.`, ''],
+    ['Peer curve', `Priced from the <em>${R.counts.peers}</em> protocols whose token trades.`, `log mcap = ${M.a} + ${M.b} · log TVL`],
+    ['Category', 'Its category’s premium or discount to that curve.', 'shrunk by n / (n + 4)'],
+    ['Momentum', 'Money arriving this week lifts the value.', '× exp(7d change / 100)'],
+    ['Time', 'Years of TVL with no token prove the base.', '× 0.80 → 1.10'],
+    ['Payoff', `Your share of ${M.user_share * 100}% of supply, per $1k held ${M.hold_days} days.`, ''],
+    ['Verdict', `<span class="v farm">Farm</span> clears $25/h. <span class="v marginal">Marginal</span> covers fees. <span class="v skip">Needs size</span> needs more capital.`, ''],
   ];
-  $('#rulelist').innerHTML = rules.map(([t, d], i) => `<li><span class="rn">${i + 1}</span><div><b>${t}</b>${d}</div></li>`).join('');
+  $('#rulelist').innerHTML = rules.map(([t, d, f], i) => `<li><span class="rn">${i + 1}</span><div><b>${t}</b><p>${d}</p>${f ? `<code>${f}</code>` : ''}</div></li>`).join('') +
+    `<li class="key"><span></span><div><b>Reading a bar</b><p><i class="k ink"></i>base <i class="k gain"></i>lift <i class="k loss"></i>cut <i class="k pin"></i>value <i class="k shade"></i>peer range</p></div></li>`;
 
   // ---- filters ----
   const cats = [...new Set(R.rows.map((r) => r.category || 'Uncategorised'))].sort();
@@ -140,7 +142,7 @@
     });
     $('#tbl tbody').innerHTML = rows.map((r) => `<tr data-slug="${esc(r.slug)}">
         <td class="num rank">${r.rank}</td>
-        <td class="name"><span class="clip" title="${esc(r.name)}">${esc(r.name)}</span>${r.watchlist ? '<span class="wl">WATCH</span>' : ''}</td>
+        <td class="name">${r.watchlist ? '<span class="wdot" title="On the watchlist"></span>' : '<span class="wgap"></span>'}<span class="clip" title="${esc(r.name)}">${esc(r.name)}</span></td>
         <td class="cat"><span class="clip" title="${esc(r.category || 'Uncategorised')}">${esc(r.category || 'Uncategorised')}</span></td>
         <td class="num">${usd(r.tvl_usd)}</td>
         <td class="num">${pct(r.change_7d)}</td>
@@ -150,6 +152,15 @@
         <td class="num">${usd(r.payoff)}</td>
         <td><span class="v ${r.verdict}">${VERDICT[r.verdict]}</span></td>
       </tr>`).join('');
+  }
+
+  /** One farm step: its lead word ("Fund", "Enter"...) as a run-in head, and every dollar figure or duration in bold. */
+  function step(s) {
+    const at = s.indexOf(': ');
+    const head = at > 0 && at < 40 ? s.slice(0, at) : '';
+    const body = esc(head ? s.slice(at + 2) : s)
+      .replace(/\$[\d,.]+[kMB]?|\b\d+(?:\.\d+)? (?:min|h|days)\b/g, (m) => `<strong>${m}</strong>`);
+    return `<li>${head ? `<b>${esc(head)}</b> ` : ''}${body}</li>`;
   }
 
   // ---- the worked example ----
@@ -186,10 +197,10 @@
       <div class="chips">
         <span>Setup ${usd(p.setup_cost_usd)} · ${p.setup_minutes} min</span>
         <span>${M.hold_days} days: ${usd(p.total_cost_usd)} · ${(p.total_minutes / 60).toFixed(1)} h</span>
-        <span>Payoff ${usd(p.payoff_usd)} per $1k</span>
+        <span class="hot">Payoff ${usd(p.payoff_usd)} per $1k</span>
         <span>Pays from ${usd(p.breakeven_ticket_usd)}</span>
       </div>
-      <ol class="steps">${r.farm_steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
+      <ol class="steps">${r.farm_steps.map(step).join('')}</ol>`;
     $('#detail').hidden = false;
     $('#scrim').hidden = false;
     writeHash();
