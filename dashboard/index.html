@@ -3,93 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pre-Token Radar</title>
+<title>Pre-Token Radar: rules and board</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg class="sweep" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><circle cx="20" cy="20" r="11"/><circle cx="20" cy="20" r="4"/><path d="M20 20 L36 12"/></svg>
-    <div>
-      <h1>Pre-Token Radar</h1>
-      <p id="sub" class="muted"></p>
-    </div>
-  </div>
-  <div id="stats" class="stats"></div>
-</header>
+<div class="sheet">
+  <aside class="rules">
+    <header class="masthead">
+      <p class="kicker">Rulebook &amp; board</p>
+      <h1>Pre-Token<br>Radar</h1>
+      <p id="edition" class="edition"></p>
+    </header>
+    <ol id="rulelist" class="rulelist"></ol>
+  </aside>
 
-<nav class="tabs" role="tablist">
-  <button data-tab="board" class="on">Board</button>
-  <button data-tab="trading">Already trading</button>
-  <button data-tab="aside">Set aside</button>
-  <button data-tab="model">How values are set</button>
-</nav>
+  <main class="board">
+    <section class="setup">
+      <h2><span class="rn">0</span> Setup</h2>
+      <form id="filters" class="filters" autocomplete="off">
+        <input id="q" type="search" placeholder="Find a protocol or chain">
+        <select id="cat"><option value="">Every category</option></select>
+        <select id="chain"><option value="">Every chain</option></select>
+        <select id="tvl">
+          <option value="0">Any TVL</option>
+          <option value="10000000">TVL &ge; $10M</option>
+          <option value="50000000">TVL &ge; $50M (floor)</option>
+          <option value="250000000">TVL &ge; $250M</option>
+        </select>
+        <select id="verdict">
+          <option value="">Any verdict</option>
+          <option value="farm">Farm at $1k</option>
+          <option value="marginal">Marginal</option>
+          <option value="skip">Needs size</option>
+        </select>
+        <label class="chk"><input id="wl" type="checkbox"> Watchlist</label>
+        <label class="chk"><input id="up" type="checkbox"> TVL rising</label>
+        <button type="button" id="reset" class="btn">Reset</button>
+      </form>
+      <p id="count" class="count"></p>
+    </section>
 
-<main>
-  <section id="board" class="pane on">
-    <form id="filters" class="filters" autocomplete="off">
-      <input id="q" type="search" placeholder="Search protocol or chain">
-      <select id="cat"><option value="">All categories</option></select>
-      <select id="chain"><option value="">All chains</option></select>
-      <select id="tvl">
-        <option value="0">Any TVL</option>
-        <option value="10000000">TVL &ge; $10M</option>
-        <option value="50000000">TVL &ge; $50M (watchlist floor)</option>
-        <option value="250000000">TVL &ge; $250M</option>
-      </select>
-      <label class="chk"><input id="wl" type="checkbox"> Watchlist only</label>
-      <select id="verdict">
-        <option value="">Any verdict</option>
-        <option value="farm">Farm at $1k</option>
-        <option value="marginal">Marginal</option>
-        <option value="skip">Needs size</option>
-      </select>
-      <label class="chk"><input id="up" type="checkbox"> TVL growing this week</label>
-      <button type="button" id="reset" class="ghost">Reset</button>
-      <span id="count" class="muted"></span>
-    </form>
     <div class="tablewrap">
       <table id="tbl">
         <thead><tr>
-          <th data-k="rank" class="num">#</th>
+          <th data-k="rank" class="num">Rank</th>
           <th data-k="name">Protocol</th>
           <th data-k="category">Category</th>
           <th data-k="tvl_usd" class="num">TVL</th>
-          <th data-k="change_7d" class="num">7d</th>
-          <th data-k="months" class="num">Untokened</th>
+          <th data-k="change_7d" class="num">7d <span class="rr">4</span></th>
+          <th data-k="months" class="num">No token <span class="rr">5</span></th>
           <th data-k="implied_value_usd" class="num">Implied value</th>
-          <th data-k="band">Range (peer IQR)</th>
-          <th data-k="payoff" class="num">Per $1k</th>
-          <th data-k="cost" class="num">Fees</th>
-          <th data-k="breakeven" class="num">Pays from</th>
-          <th data-k="verdict">Verdict</th>
-          <th data-k="chain">Farm on</th>
+          <th data-k="band">Layers <span class="rr">2</span>–<span class="rr">5</span></th>
+          <th data-k="payoff" class="num">Per $1k <span class="rr">6</span></th>
+          <th data-k="verdict">Verdict <span class="rr">7</span></th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
-  </section>
 
-  <section id="trading" class="pane">
-    <p class="note">Protocols whose token already trades. They are not on the board: they are the peers that price it. Market cap over TVL is the multiple the model learns from.</p>
-    <div class="tablewrap"><table id="ttbl"><thead><tr><th>Protocol</th><th>Ticker</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap / TVL</th><th class="num">7d</th></tr></thead><tbody></tbody></table></div>
-  </section>
+    <section class="appendix">
+      <details>
+        <summary><span class="rn">A</span> Appendix A: protocols whose token already trades (the peers that price the board)</summary>
+        <div class="tablewrap short"><table id="ttbl"><thead><tr><th>Protocol</th><th>Ticker</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap / TVL</th><th class="num">7d</th></tr></thead><tbody></tbody></table></div>
+      </details>
+      <details>
+        <summary><span class="rn">B</span> Appendix B: set aside, products of an asset that already trades</summary>
+        <div class="tablewrap short"><table id="atbl"><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th>Why set aside</th></tr></thead><tbody></tbody></table></div>
+      </details>
+      <p class="fine">Implied values are this board's own claim from the snapshot's figures, not a forecast that a token will launch. DefiLlama records no token for these protocols; that is not proof they have none.</p>
+    </section>
+  </main>
+</div>
 
-  <section id="aside" class="pane">
-    <p class="note">These record no token on DefiLlama but are a wrapped, staked, bridged or exchange product of an asset that already trades, so a launch of their own is not what to wait for. Watchlist protocols are never set aside.</p>
-    <div class="tablewrap"><table id="atbl"><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th>Why set aside</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section id="model" class="pane"><div id="modeltext" class="prose"></div></section>
-</main>
-
-<aside id="detail" class="detail" hidden>
-  <button id="close" class="ghost close" aria-label="Close">&times;</button>
+<aside id="detail" class="example" hidden>
+  <button id="close" class="btn close" aria-label="Close">Close</button>
   <div id="dbody"></div>
 </aside>
 <div id="scrim" class="scrim" hidden></div>
 
-<footer class="muted">Implied values are this board's own claim from the snapshot's figures, not a forecast that a token will launch. DefiLlama records no token for these protocols; that is not proof they have none.</footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>
